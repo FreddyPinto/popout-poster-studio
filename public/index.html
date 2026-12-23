@@ -7,7 +7,7 @@
   <title>3D Pop-Out Poster Studio</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body data-lighting="warm-lantern" data-view="popout">
+<body data-lighting="warm-lantern" data-view="popout" data-paper-theater="false">
   <div class="gallery-ambient" aria-hidden="true"></div>
 
   <header class="topbar">
@@ -43,15 +43,27 @@
   <main class="workspace">
     <section class="stage-column" aria-label="3D Poster Gallery Stage">
       <div class="stage-toolbar">
-        <div class="segmented" role="group" aria-label="Stage view mode">
-          <button type="button" class="seg-btn" id="btn-view-popout" data-view="popout" aria-pressed="true">
-            3D Pop-Out
-          </button>
-          <button type="button" class="seg-btn" id="btn-view-flat" data-view="flat" aria-pressed="false">
-            Flat 2D Original
-          </button>
-          <button type="button" class="seg-btn" id="btn-view-spread" data-view="spread" aria-pressed="false">
-            Spread 3D Layers
+        <div class="stage-controls-left">
+          <div class="segmented" role="group" aria-label="Stage view mode">
+            <button type="button" class="seg-btn" id="btn-view-popout" data-view="popout" aria-pressed="true">
+              3D Pop-Out
+            </button>
+            <button type="button" class="seg-btn" id="btn-view-flat" data-view="flat" aria-pressed="false">
+              Flat 2D Original
+            </button>
+            <button type="button" class="seg-btn" id="btn-view-spread" data-view="spread" aria-pressed="false">
+              Spread 3D Layers
+            </button>
+          </div>
+          <button
+            type="button"
+            class="btn btn-theater"
+            id="btn-paper-theater"
+            aria-pressed="false"
+            title="Frame poster in a dark wooden shadow-box with mouse-reactive cutout shadows"
+          >
+            <span class="theater-icon" aria-hidden="true"></span>
+            <span>Paper Theater</span>
           </button>
         </div>
 
@@ -64,10 +76,26 @@
       <div class="stage-viewport" id="stage-viewport" tabindex="0" aria-label="Interactive 3D poster stage. Move mouse or drag to tilt.">
         <div class="spotlight-beam" aria-hidden="true"></div>
         <div class="poster-rig" id="poster-rig">
+          <div class="shadow-box shadow-box-back" id="shadow-box" aria-hidden="true">
+            <div class="sb-back"></div>
+            <div class="sb-wall sb-wall-top"></div>
+            <div class="sb-wall sb-wall-bottom"></div>
+            <div class="sb-wall sb-wall-left"></div>
+            <div class="sb-wall sb-wall-right"></div>
+          </div>
           <div class="flat-original-layer" id="flat-original-layer">
             <img id="flat-original-img" src="/samples/kyoto/flat-original.png" alt="Flat 2D original Kyoto Nights poster" draggable="false">
           </div>
           <div class="layer-planes" id="layer-planes"></div>
+          <div class="shadow-box shadow-box-front" aria-hidden="true">
+            <div class="sb-frame">
+              <div class="sb-rail sb-rail-top"></div>
+              <div class="sb-rail sb-rail-bottom"></div>
+              <div class="sb-rail sb-rail-left"></div>
+              <div class="sb-rail sb-rail-right"></div>
+              <div class="sb-inner-lip"></div>
+            </div>
+          </div>
           <div class="stage-sheen" id="stage-sheen" aria-hidden="true"></div>
         </div>
         <div class="stage-plaque">

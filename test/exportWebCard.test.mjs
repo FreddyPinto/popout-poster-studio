@@ -35,6 +35,7 @@ test('buildWebCardHtml outputs self-contained escaped interactive HTML5 card', (
     subtitle: 'Edition "04" & Moonlit',
     lighting: 'moonlit-mist',
     spread: true,
+    paperTheater: true,
     layers: [
       { index: 0, name: 'Sky <b>Bg</b>', depthZ: -120, opaque: true, visible: true, dataUrl: TINY_PNG },
       { index: 1, name: 'Pagoda', depthZ: -25, opaque: false, visible: true, dataUrl: TINY_PNG },
@@ -43,7 +44,12 @@ test('buildWebCardHtml outputs self-contained escaped interactive HTML5 card', (
 
   assert.match(html, /^<!doctype html>/i);
   assert.match(html, /data-lighting="moonlit-mist"/);
+  assert.match(html, /data-paper-theater="true"/);
   assert.match(html, /class="is-spread"/);
+  assert.match(html, /class="shadow-box\b/);
+  assert.match(html, /id="btn-paper-theater" aria-pressed="true"/);
+  assert.match(html, /class="paper-shadow-plane" data-for-index="1"/);
+  assert.equal(html.includes('data-for-index="0"'), false);
   assert.equal(html.includes('<script>alert(1)</script>'), false);
   assert.match(html, /Kyoto &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /Edition &quot;04&quot; &amp; Moonlit/);
@@ -51,4 +57,5 @@ test('buildWebCardHtml outputs self-contained escaped interactive HTML5 card', (
   assert.match(html, /Warm Lantern/);
   assert.match(html, /Moonlit Mist/);
   assert.match(html, /Studio Print/);
+  assert.match(html, /Paper Theater/);
 });

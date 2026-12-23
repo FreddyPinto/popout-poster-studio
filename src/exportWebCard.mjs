@@ -40,6 +40,7 @@ export function buildWebCardHtml({
   subtitle = '3D Pop-Out Poster Card',
   lighting = 'warm-lantern',
   spread = false,
+  paperTheater = false,
   layers = [],
 } = {}) {
   if (!Array.isArray(layers) || layers.length === 0) {
@@ -51,25 +52,33 @@ export function buildWebCardHtml({
   const safeLighting = ALLOWED_LIGHTINGS.has(lighting) ? lighting : 'warm-lantern';
   const defaultDepths = [-120, -25, 60, 145];
 
-  const normalizedLayers = layers.slice(0, 6).map((layer, idx) => {
-    const dataUrl = validateLayerDataUrl(layer.dataUrl || layer.url);
-    const depthZ = Number.isFinite(Number(layer.depthZ))
-      ? Number(layer.depthZ)
-      : defaultDepths[idx] ?? idx * 60;
-    return {
-      index: Number.isInteger(layer.index) ? layer.index : idx,
-      name: String(layer.name || `Layer ${idx}`).slice(0, 80),
-      depthZ,
-      visible: layer.visible !== false,
-      opaque: Boolean(layer.opaque),
-      dataUrl,
-    };
-  });
+  const normalizedLayers = layers
+    .slice(0, 6)
+    .map((layer, idx) => {
+      const dataUrl = validateLayerDataUrl(layer.dataUrl || layer.url);
+      const depthZ = Number.isFinite(Number(layer.depthZ))
+        ? Number(layer.depthZ)
+        : defaultDepths[idx] ?? idx * 60;
+      return {
+        index: Number.isInteger(layer.index) ? layer.index : idx,
+        name: String(layer.name || `Layer ${idx}`).slice(0, 80),
+        depthZ,
+        visible: layer.visible !== false,
+        opaque: Boolean(layer.opaque),
+        dataUrl,
+      };
+    })
+    .sort((a, b) => a.index - b.index);
 
   const layerMarkup = normalizedLayers
     .map((layer) => {
       const hiddenClass = layer.visible ? '' : ' is-hidden';
-      return `        <div class="card-layer${hiddenClass}" data-index="${layer.index}" data-depth="${layer.depthZ}" data-opaque="${layer.opaque ? 'true' : 'false'}">
+      const shadowBlock = layer.opaque
+        ? ''
+        : `        <div class="paper-shadow-plane${hiddenClass}" data-for-index="${layer.index}" data-depth="${layer.depthZ}">
+          <img class="paper-shadow-img" src="${escapeHtml(layer.dataUrl)}" alt="" aria-hidden="true" draggable="false">
+        </div>\n`;
+      return `${shadowBlock}        <div class="card-layer${hiddenClass}" data-index="${layer.index}" data-depth="${layer.depthZ}" data-opaque="${layer.opaque ? 'true' : 'false'}">
           <img src="${escapeHtml(layer.dataUrl)}" alt="${escapeHtml(layer.name)}" draggable="false">
           <span class="layer-chip">L${layer.index} · ${escapeHtml(layer.name)}</span>
         </div>`;
@@ -80,6 +89,7 @@ export function buildWebCardHtml({
     title: String(title || 'Kyoto Nights').slice(0, 120),
     lighting: safeLighting,
     spread: Boolean(spread),
+    paperTheater: Boolean(paperTheater),
   });
 
   return `<!doctype html>
@@ -100,6 +110,12 @@ export function buildWebCardHtml({
       --muted: #a69d92;
       --filter: saturate(1.06) contrast(1.04) sepia(0.06);
       --sheen: rgba(255, 212, 152, 0.16);
+      --pt-shadow-opacity: 0.52;
+      --pt-wood-light: #4a2e1f;
+      --pt-wood-mid: #281810;
+      --pt-wood-dark: #120a07;
+      --pt-wood-grain: rgba(255, 208, 162, 0.055);
+      --pt-brass-fillet: rgba(232, 184, 128, 0.28);
     }
     body[data-lighting="moonlit-mist"] {
       --bg-a: #0d1522;
@@ -109,6 +125,12 @@ export function buildWebCardHtml({
       --accent: #7fb4e8;
       --filter: brightness(0.95) contrast(1.05) saturate(0.92) hue-rotate(-8deg);
       --sheen: rgba(182, 216, 255, 0.16);
+      --pt-shadow-opacity: 0.56;
+      --pt-wood-light: #352b2a;
+      --pt-wood-mid: #1d181a;
+      --pt-wood-dark: #0c0a0d;
+      --pt-wood-grain: rgba(196, 220, 252, 0.045);
+      --pt-brass-fillet: rgba(178, 208, 238, 0.24);
     }
     body[data-lighting="studio-print"] {
       --bg-a: #17181b;
@@ -118,6 +140,12 @@ export function buildWebCardHtml({
       --accent: #ebe6dd;
       --filter: brightness(1.02) contrast(1.03) saturate(1.0);
       --sheen: rgba(255, 255, 255, 0.14);
+      --pt-shadow-opacity: 0.42;
+      --pt-wood-light: #3f3129;
+      --pt-wood-mid: #231b17;
+      --pt-wood-dark: #100c0a;
+      --pt-wood-grain: rgba(245, 236, 224, 0.048);
+      --pt-brass-fillet: rgba(235, 226, 212, 0.24);
     }
     * { box-sizing: border-box; }
     body {
@@ -209,6 +237,145 @@ export function buildWebCardHtml({
     body.is-spread .card-layer img {
       box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.14);
     }
+    .shadow-box {
+      position: absolute;
+      inset: 0;
+      transform-style: preserve-3d;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.38s ease, visibility 0.38s ease;
+    }
+    body[data-paper-theater="true"] .shadow-box {
+      opacity: 1;
+      visibility: visible;
+    }
+    .sb-back {
+      position: absolute;
+      inset: -22px;
+      border-radius: 8px;
+      background:
+        repeating-linear-gradient(90deg, transparent 0 18px, var(--pt-wood-grain) 18px 19px),
+        linear-gradient(145deg, var(--pt-wood-mid), var(--pt-wood-dark));
+      transform: translateZ(-56px);
+      box-shadow: 0 46px 96px rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(255, 224, 186, 0.1);
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+    .sb-wall {
+      position: absolute;
+      backface-visibility: visible;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+    .sb-wall-top {
+      top: 0; left: 0; right: 0; height: 134px;
+      transform-origin: top center;
+      transform: translateZ(78px) rotateX(-90deg);
+      background: repeating-linear-gradient(90deg, transparent 0 14px, var(--pt-wood-grain) 14px 15px), linear-gradient(180deg, #0b0705 0%, var(--pt-wood-dark) 52%, var(--pt-wood-mid) 100%);
+    }
+    .sb-wall-bottom {
+      bottom: 0; left: 0; right: 0; height: 134px;
+      transform-origin: bottom center;
+      transform: translateZ(78px) rotateX(90deg);
+      background: repeating-linear-gradient(90deg, transparent 0 14px, var(--pt-wood-grain) 14px 15px), linear-gradient(0deg, #0d0805 0%, var(--pt-wood-mid) 45%, var(--pt-wood-light) 100%);
+    }
+    .sb-wall-left {
+      top: 0; bottom: 0; left: 0; width: 134px;
+      transform-origin: left center;
+      transform: translateZ(78px) rotateY(90deg);
+      background: repeating-linear-gradient(0deg, transparent 0 16px, var(--pt-wood-grain) 16px 17px), linear-gradient(90deg, #0c0705 0%, var(--pt-wood-dark) 48%, var(--pt-wood-mid) 100%);
+    }
+    .sb-wall-right {
+      top: 0; bottom: 0; right: 0; width: 134px;
+      transform-origin: right center;
+      transform: translateZ(78px) rotateY(-90deg);
+      background: repeating-linear-gradient(0deg, transparent 0 16px, var(--pt-wood-grain) 16px 17px), linear-gradient(270deg, #0c0705 0%, var(--pt-wood-dark) 48%, var(--pt-wood-mid) 100%);
+    }
+    .sb-frame {
+      position: absolute;
+      inset: -22px;
+      border-radius: 5px;
+      border-style: solid;
+      border-width: 22px;
+      border-top-color: var(--pt-wood-light);
+      border-left-color: #3d2519;
+      border-right-color: #1f130d;
+      border-bottom-color: #180e09;
+      transform: translateZ(78px);
+      box-shadow: 0 24px 52px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(0, 0, 0, 0.65);
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+    body[data-lighting="moonlit-mist"] .sb-frame {
+      border-left-color: #2c2427;
+      border-right-color: #171316;
+      border-bottom-color: #120e12;
+    }
+    body[data-lighting="studio-print"] .sb-frame {
+      border-left-color: #352922;
+      border-right-color: #1d1612;
+      border-bottom-color: #17110e;
+    }
+    .sb-rail { position: absolute; pointer-events: none; }
+    .sb-rail-top {
+      top: -22px; left: -22px; right: -22px; height: 22px;
+      background: repeating-linear-gradient(90deg, transparent 0 18px, var(--pt-wood-grain) 18px 20px);
+      box-shadow: inset 0 1px 0 rgba(255, 228, 196, 0.22);
+    }
+    .sb-rail-bottom {
+      bottom: -22px; left: -22px; right: -22px; height: 22px;
+      background: repeating-linear-gradient(90deg, transparent 0 18px, var(--pt-wood-grain) 18px 20px);
+      box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.65);
+    }
+    .sb-rail-left {
+      top: -22px; bottom: -22px; left: -22px; width: 22px;
+      background: repeating-linear-gradient(0deg, transparent 0 18px, var(--pt-wood-grain) 18px 20px);
+      box-shadow: inset 1px 0 0 rgba(255, 228, 196, 0.16);
+    }
+    .sb-rail-right {
+      top: -22px; bottom: -22px; right: -22px; width: 22px;
+      background: repeating-linear-gradient(0deg, transparent 0 18px, var(--pt-wood-grain) 18px 20px);
+      box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.6);
+    }
+    .sb-inner-lip {
+      position: absolute;
+      inset: 0;
+      border-radius: 2px;
+      box-shadow: inset 0 0 0 1px var(--pt-brass-fillet), inset 0 10px 26px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(0, 0, 0, 0.65);
+    }
+    body[data-paper-theater="true"].is-flat .sb-wall,
+    body[data-paper-theater="true"].is-spread .sb-wall { opacity: 0; }
+    body[data-paper-theater="true"].is-flat .sb-back { transform: translateZ(-4px); }
+    body[data-paper-theater="true"].is-flat .sb-frame { transform: translateZ(6px); }
+    body[data-paper-theater="true"].is-spread .sb-back { transform: translateZ(-172px) scale(0.84); opacity: 0.92; }
+    body[data-paper-theater="true"].is-spread .sb-frame { transform: translateZ(-154px) scale(0.84); opacity: 0.88; }
+    .paper-shadow-plane {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      overflow: hidden;
+      pointer-events: none;
+      transform-style: preserve-3d;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    body[data-paper-theater="true"]:not(.is-flat) .paper-shadow-plane:not(.is-hidden) {
+      opacity: 1;
+      visibility: visible;
+    }
+    .paper-shadow-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      filter: brightness(0) blur(var(--pt-blur, 8px));
+      opacity: var(--pt-alpha, var(--pt-shadow-opacity));
+      will-change: transform;
+      user-select: none;
+    }
+    body[data-paper-theater="true"]:not(.is-flat) .card-layer[data-opaque="false"] img {
+      filter: var(--filter) drop-shadow(0 1px 0 rgba(255, 245, 230, 0.16));
+    }
     .sheen {
       position: absolute;
       inset: 0;
@@ -244,14 +411,30 @@ export function buildWebCardHtml({
     }
   </style>
 </head>
-<body data-lighting="${safeLighting}"${spread ? ' class="is-spread"' : ''}>
+<body data-lighting="${safeLighting}" data-paper-theater="${paperTheater ? 'true' : 'false'}"${spread ? ' class="is-spread"' : ''}>
   <div class="header">
     <h1>${safeTitle}</h1>
     <p>${safeSubtitle}</p>
   </div>
   <div class="stage" id="stage">
     <div class="rig" id="rig">
+      <div class="shadow-box shadow-box-back" aria-hidden="true">
+        <div class="sb-back"></div>
+        <div class="sb-wall sb-wall-top"></div>
+        <div class="sb-wall sb-wall-bottom"></div>
+        <div class="sb-wall sb-wall-left"></div>
+        <div class="sb-wall sb-wall-right"></div>
+      </div>
 ${layerMarkup}
+      <div class="shadow-box shadow-box-front" aria-hidden="true">
+        <div class="sb-frame">
+          <div class="sb-rail sb-rail-top"></div>
+          <div class="sb-rail sb-rail-bottom"></div>
+          <div class="sb-rail sb-rail-left"></div>
+          <div class="sb-rail sb-rail-right"></div>
+          <div class="sb-inner-lip"></div>
+        </div>
+      </div>
       <div class="sheen" id="sheen"></div>
     </div>
   </div>
@@ -259,6 +442,7 @@ ${layerMarkup}
     <button type="button" data-mode="popout" aria-pressed="${!spread}">3D Pop-Out</button>
     <button type="button" data-mode="flat" aria-pressed="false">Flat 2D</button>
     <button type="button" data-mode="spread" aria-pressed="${Boolean(spread)}">Spread 3D Layers</button>
+    <button type="button" id="btn-paper-theater" aria-pressed="${Boolean(paperTheater)}">Paper Theater</button>
     <button type="button" data-light="warm-lantern" aria-pressed="${safeLighting === 'warm-lantern'}">Warm Lantern</button>
     <button type="button" data-light="moonlit-mist" aria-pressed="${safeLighting === 'moonlit-mist'}">Moonlit Mist</button>
     <button type="button" data-light="studio-print" aria-pressed="${safeLighting === 'studio-print'}">Studio Print</button>
@@ -268,26 +452,79 @@ ${layerMarkup}
       const META = ${metaJson};
       const stage = document.getElementById('stage');
       const rig = document.getElementById('rig');
+      const sheen = document.getElementById('sheen');
       const layers = Array.from(document.querySelectorAll('.card-layer'));
+      const shadows = Array.from(document.querySelectorAll('.paper-shadow-plane'));
+      const theaterBtn = document.getElementById('btn-paper-theater');
       let mode = META.spread ? 'spread' : 'popout';
+      let paperTheater = Boolean(META.paperTheater);
       let targetX = 0, targetY = 0, curX = 0, curY = 0;
 
       function applyLayers() {
         document.body.classList.toggle('is-spread', mode === 'spread');
+        document.body.classList.toggle('is-flat', mode === 'flat');
+        document.body.dataset.paperTheater = String(paperTheater);
+        theaterBtn.setAttribute('aria-pressed', String(paperTheater));
+
+        const positions = new Map();
         layers.forEach((el, idx) => {
           const baseZ = Number(el.dataset.depth || 0);
+          const layerIdx = Number(el.dataset.index || idx);
+          const visible = !el.classList.contains('is-hidden');
+          let px = 0, py = 0, pz = 0;
           if (mode === 'flat') {
             el.style.transform = 'translate3d(0px, 0px, 0px)';
           } else if (mode === 'spread') {
             const offset = idx - (layers.length - 1) / 2;
-            const z = offset * 85;
-            const tx = offset * 28;
-            const ty = offset * -14;
-            el.style.transform = 'translate3d(' + tx + 'px, ' + ty + 'px, ' + z + 'px) scale(0.84)';
+            pz = offset * 85;
+            px = offset * 28;
+            py = offset * -14;
+            el.style.transform = 'translate3d(' + px + 'px, ' + py + 'px, ' + pz + 'px) scale(0.84)';
+          } else if (paperTheater) {
+            px = 0;
+            py = 0;
+            pz = baseZ * 0.38;
+            el.style.transform = 'translate3d(0px, 0px, ' + pz + 'px)';
           } else {
-            el.style.transform = 'translate3d(' + (curY * baseZ * 0.04) + 'px, ' + (-curX * baseZ * 0.04) + 'px, ' + (baseZ * 0.38) + 'px)';
+            px = curY * baseZ * 0.04;
+            py = -curX * baseZ * 0.04;
+            pz = baseZ * 0.38;
+            el.style.transform = 'translate3d(' + px + 'px, ' + py + 'px, ' + pz + 'px)';
+          }
+          positions.set(layerIdx, { px, py, pz, visible });
+        });
+
+        const sorted = Array.from(positions.keys()).sort((a, b) => a - b);
+        shadows.forEach((shadowEl) => {
+          const forIdx = Number(shadowEl.dataset.forIndex);
+          const src = positions.get(forIdx);
+          if (!src || !src.visible || mode === 'flat') return;
+          let target = null;
+          for (let i = sorted.length - 1; i >= 0; i--) {
+            if (sorted[i] >= forIdx) continue;
+            const cand = positions.get(sorted[i]);
+            if (cand && cand.visible) { target = cand; break; }
+          }
+          if (!target) target = positions.get(sorted[0]) || { px: 0, py: 0, pz: -52 };
+          const scaleSuffix = mode === 'spread' ? ' scale(0.84)' : '';
+          shadowEl.style.transform = 'translate3d(' + target.px + 'px, ' + target.py + 'px, ' + (target.pz + 2.5) + 'px)' + scaleSuffix;
+          const img = shadowEl.firstElementChild;
+          if (img) {
+            const gap = Math.max(24, src.pz - target.pz);
+            const factor = Math.min(2.2, gap / 34);
+            const sx = Math.max(-22, Math.min(22, (-curY * 0.95) * factor));
+            const sy = Math.max(-16, Math.min(26, (6 + curX * 0.95) * factor));
+            const blurPx = Math.max(5.5, Math.min(12, 4.5 + gap * 0.085));
+            const light = document.body.dataset.lighting;
+            const baseAlpha = light === 'studio-print' ? 0.42 : light === 'moonlit-mist' ? 0.56 : 0.52;
+            const alpha = Math.max(0.32, Math.min(0.56, baseAlpha - Math.max(0, gap - 34) * 0.0018));
+            img.style.setProperty('--pt-blur', blurPx.toFixed(1) + 'px');
+            img.style.setProperty('--pt-alpha', alpha.toFixed(2));
+            img.style.transform = 'translate3d(' + sx.toFixed(1) + 'px, ' + sy.toFixed(1) + 'px, 0px) scale(1.01)';
           }
         });
+
+        sheen.style.transform = 'translateZ(' + (paperTheater ? 82 : 170) + 'px)';
       }
 
       function tick() {
@@ -314,6 +551,11 @@ ${layerMarkup}
       stage.addEventListener('pointerleave', () => {
         targetX = 0;
         targetY = 0;
+      });
+
+      theaterBtn.addEventListener('click', () => {
+        paperTheater = !paperTheater;
+        applyLayers();
       });
 
       document.querySelectorAll('[data-mode]').forEach((btn) => {

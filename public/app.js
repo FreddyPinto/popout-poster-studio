@@ -14,6 +14,7 @@ const state = {
   flatOriginalUrl: '/samples/kyoto/flat-original.png',
   viewMode: 'popout',
   lighting: 'warm-lantern',
+  paperTheater: false,
   selectedLayerIndex: 2,
   activeVariantId: 'calico-cat',
   layers: [],
@@ -30,6 +31,7 @@ const els = {
   uploadInput: document.getElementById('poster-upload-input'),
   btnDecompose: document.getElementById('btn-decompose'),
   btnExportCard: document.getElementById('btn-export-card'),
+  btnPaperTheater: document.getElementById('btn-paper-theater'),
   btnResetView: document.getElementById('btn-reset-view'),
   stageViewport: document.getElementById('stage-viewport'),
   posterRig: document.getElementById('poster-rig'),
@@ -111,6 +113,8 @@ function renderStageMetadata() {
   els.flatOriginalImg.src = state.flatOriginalUrl;
   document.body.dataset.view = state.viewMode;
   document.body.dataset.lighting = state.lighting;
+  document.body.dataset.paperTheater = String(state.paperTheater);
+  els.btnPaperTheater.setAttribute('aria-pressed', String(state.paperTheater));
   els.lightingReadout.textContent = LIGHTING_LABELS[state.lighting] || 'Warm Lantern';
 
   document.querySelectorAll('[data-view]').forEach((btn) => {
@@ -122,7 +126,14 @@ function renderStageMetadata() {
   });
 
   if (state.viewMode === 'flat') {
-    els.stageHint.textContent = 'Viewing flattened 2D original poster before layer decomposition.';
+    els.stageHint.textContent = state.paperTheater
+      ? 'Flat 2D original framed inside the dark wooden shadow-box.'
+      : 'Viewing flattened 2D original poster before layer decomposition.';
+  } else if (state.paperTheater) {
+    els.stageHint.textContent =
+      state.viewMode === 'spread'
+        ? 'Paper Theater exploded view: dark wooden shadow-box with mouse-reactive cutout shadows cast onto layers behind.'
+        : 'Paper Theater active: move cursor to shift soft cutout shadows inside the dark wooden shadow-box.';
   } else if (state.viewMode === 'spread') {
     els.stageHint.textContent = 'Exploded 3D view: drag or move cursor to inspect opaque backdrop L0 and transparent RGBA cutouts L1–L3.';
   } else {
@@ -132,7 +143,26 @@ function renderStageMetadata() {
 
 function renderStagePlanes(pulseIndex = null) {
   els.layerPlanes.textContent = '';
-  for (const layer of state.layers) {
+  const ordered = [...state.layers].sort((a, b) => a.index - b.index);
+  for (const layer of ordered) {
+    if (!layer.opaque) {
+      const shadowPlane = document.createElement('div');
+      shadowPlane.className = 'paper-shadow-plane';
+      if (!layer.visible) shadowPlane.classList.add('is-hidden');
+      shadowPlane.dataset.forIndex = String(layer.index);
+      shadowPlane.dataset.depth = String(layer.depthZ);
+
+      const shadowImg = document.createElement('img');
+      shadowImg.className = 'paper-shadow-img';
+      shadowImg.src = getLayerImageUrl(layer);
+      shadowImg.alt = '';
+      shadowImg.setAttribute('aria-hidden', 'true');
+      shadowImg.draggable = false;
+
+      shadowPlane.appendChild(shadowImg);
+      els.layerPlanes.appendChild(shadowPlane);
+    }
+
     const plane = document.createElement('div');
     plane.className = 'poster-layer';
     if (!layer.visible) plane.classList.add('is-hidden');
@@ -292,29 +322,92 @@ function applyTransforms() {
     els.tiltReadout.textContent = `Tilt ${rx.toFixed(0)}° · ${ry.toFixed(0)}°`;
   }
 
-  const planes = els.layerPlanes.querySelectorAll('.poster-layer');
+  const planes = Array.from(els.layerPlanes.querySelectorAll('.poster-layer'));
   const count = planes.length;
+  const layerPositions = new Map();
+
   planes.forEach((el, idx) => {
+    const layerIndex = Number(el.dataset.index ?? idx);
     const depth = Number(el.dataset.depth || 0);
+    const visible = !el.classList.contains('is-hidden');
+    let px = 0;
+    let py = 0;
+    let pz = 0;
+    let scale = 1;
+
     if (mode === 'flat') {
       el.style.transform = 'translate3d(0px, 0px, 0px)';
     } else if (mode === 'spread') {
       const offset = idx - (count - 1) / 2;
-      const z = offset * 88;
-      const tx = offset * 34;
-      const ty = offset * -14;
-      el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${z.toFixed(1)}px) scale(0.84)`;
+      pz = offset * 88;
+      px = offset * 34;
+      py = offset * -14;
+      scale = 0.84;
+      el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, ${pz.toFixed(1)}px) scale(0.84)`;
+    } else if (state.paperTheater) {
+      // Keep cutouts physically mounted inside the dark wooden shadow-box walls
+      px = 0;
+      py = 0;
+      pz = depth * 0.4;
+      el.style.transform = `translate3d(0px, 0px, ${pz.toFixed(1)}px)`;
     } else {
-      const px = ry * depth * 0.042;
-      const py = -rx * depth * 0.042;
-      const pz = depth * 0.4;
+      px = ry * depth * 0.042;
+      py = -rx * depth * 0.042;
+      pz = depth * 0.4;
       el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, ${pz.toFixed(1)}px)`;
+    }
+
+    layerPositions.set(layerIndex, { px, py, pz, scale, visible });
+  });
+
+  const sortedIndices = Array.from(layerPositions.keys()).sort((a, b) => a - b);
+  const shadowPlanes = els.layerPlanes.querySelectorAll('.paper-shadow-plane');
+  shadowPlanes.forEach((shadowEl) => {
+    const forIndex = Number(shadowEl.dataset.forIndex);
+    const sourcePos = layerPositions.get(forIndex);
+    if (!sourcePos || !sourcePos.visible || mode === 'flat') {
+      return;
+    }
+
+    // Find the closest visible layer behind this cutout; fallback to layer 0 / backplane
+    let targetPos = null;
+    for (let i = sortedIndices.length - 1; i >= 0; i -= 1) {
+      const candidateIdx = sortedIndices[i];
+      if (candidateIdx >= forIndex) continue;
+      const candidate = layerPositions.get(candidateIdx);
+      if (candidate && candidate.visible) {
+        targetPos = candidate;
+        break;
+      }
+    }
+    if (!targetPos) {
+      targetPos = layerPositions.get(sortedIndices[0]) || { px: 0, py: 0, pz: -52, scale: sourcePos.scale };
+    }
+
+    const scaleSuffix = mode === 'spread' ? ' scale(0.84)' : '';
+    shadowEl.style.transform = `translate3d(${targetPos.px.toFixed(1)}px, ${targetPos.py.toFixed(1)}px, ${(targetPos.pz + 2.5).toFixed(1)}px)${scaleSuffix}`;
+
+    const shadowImg = shadowEl.firstElementChild;
+    if (shadowImg) {
+      const gap = Math.max(24, sourcePos.pz - targetPos.pz);
+      const gapFactor = Math.min(2.2, gap / 34);
+      const sx = Math.max(-22, Math.min(22, (-ry * 0.95) * gapFactor));
+      const sy = Math.max(-16, Math.min(26, (6 + rx * 0.95) * gapFactor));
+      const blurPx = Math.max(5.5, Math.min(12, 4.5 + gap * 0.085));
+      const baseAlpha =
+        state.lighting === 'studio-print' ? 0.42 : state.lighting === 'moonlit-mist' ? 0.56 : 0.52;
+      const alpha = Math.max(0.32, Math.min(0.56, baseAlpha - Math.max(0, gap - 34) * 0.0018));
+
+      shadowImg.style.setProperty('--pt-blur', `${blurPx.toFixed(1)}px`);
+      shadowImg.style.setProperty('--pt-alpha', alpha.toFixed(2));
+      shadowImg.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0px) scale(1.01)`;
     }
   });
 
   const sheenShiftX = ry * 1.4;
+  const sheenZ = state.paperTheater ? 82 : 165;
   els.stageSheen.style.opacity = mode === 'flat' ? '0.12' : `${(0.28 + Math.min(0.28, (Math.abs(rx) + Math.abs(ry)) * 0.014)).toFixed(2)}`;
-  els.stageSheen.style.transform = `translateZ(165px) translateX(${sheenShiftX.toFixed(1)}px)`;
+  els.stageSheen.style.transform = `translateZ(${sheenZ}px) translateX(${sheenShiftX.toFixed(1)}px)`;
 }
 
 function startAnimationLoop() {
@@ -460,6 +553,7 @@ async function handleExportWebCard() {
         subtitle: state.subtitle,
         lighting: state.lighting,
         spread: state.viewMode === 'spread',
+        paperTheater: state.paperTheater,
         layers: state.layers.map((layer) => ({
           index: layer.index,
           name: layer.name,
@@ -518,6 +612,13 @@ function bindEvents() {
   els.stageViewport.addEventListener('pointerleave', () => {
     state.tiltTargetX = 0;
     state.tiltTargetY = 0;
+  });
+
+  // Paper Theater toggle
+  els.btnPaperTheater.addEventListener('click', () => {
+    state.paperTheater = !state.paperTheater;
+    renderStageMetadata();
+    applyTransforms();
   });
 
   // View mode toggles

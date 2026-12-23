@@ -331,6 +331,7 @@ export function createAppServer({
           subtitle: body.subtitle || '3D Pop-Out Poster Card',
           lighting: body.lighting || 'warm-lantern',
           spread: Boolean(body.spread),
+          paperTheater: Boolean(body.paperTheater),
           layers: resolvedLayers,
         });
         const filename = `${sanitizeFilenameSlug(title)}-3d-card.html`;

@@ -71,6 +71,9 @@ test('server serves index.html and static assets with strict CSP headers', async
     assert.match(html, /Studio Print/);
     assert.match(html, /Calico Cat/);
     assert.match(html, /Shiba Inu/);
+    assert.match(html, /Paper Theater/);
+    assert.match(html, /id="btn-paper-theater"/);
+    assert.match(html, /id="shadow-box"/);
     assert.match(html, /Save Web Card/);
 
     const sampleRes = await fetch(`${baseUrl}/samples/kyoto/layer-2-shiba-inu.png`);
@@ -132,6 +135,7 @@ test('server handles /api/health, /api/samples, /api/decompose, /api/edit-layer,
         subtitle: 'Unit Test Card',
         lighting: 'studio-print',
         spread: true,
+        paperTheater: true,
         layers: [
           { index: 0, name: 'Backdrop', opaque: true, depthZ: -120, url: '/samples/kyoto/layer-0-background.png' },
           { index: 2, name: 'Shiba', opaque: false, depthZ: 60, url: '/samples/kyoto/layer-2-shiba-inu.png' },
@@ -143,6 +147,7 @@ test('server handles /api/health, /api/samples, /api/decompose, /api/edit-layer,
     assert.match(exportRes.headers.get('content-disposition') || '', /kyoto-test-3d-card\.html/);
     const exportedHtml = await exportRes.text();
     assert.match(exportedHtml, /Kyoto &lt;Test&gt;/);
+    assert.match(exportedHtml, /data-paper-theater="true"/);
     assert.match(exportedHtml, /data:image\/png;base64,/);
 
     const badJsonRes = await fetch(`${baseUrl}/api/decompose`, {
