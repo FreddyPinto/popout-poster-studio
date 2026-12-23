@@ -58,4 +58,8 @@ test('buildWebCardHtml outputs self-contained escaped interactive HTML5 card', (
   assert.match(html, /Moonlit Mist/);
   assert.match(html, /Studio Print/);
   assert.match(html, /Paper Theater/);
+  assert.match(html, /id="btn-phone-tilt"/);
+  assert.match(html, /Phone Tilt/);
+  assert.match(html, /id="btn-center-view"/);
+  assert.match(html, /Center View/);
 });

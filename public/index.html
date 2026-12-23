@@ -7,7 +7,7 @@
   <title>3D Pop-Out Poster Studio</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body data-lighting="warm-lantern" data-view="popout" data-paper-theater="false">
+<body data-lighting="warm-lantern" data-view="popout" data-paper-theater="false" data-phone-tilt="false">
   <div class="gallery-ambient" aria-hidden="true"></div>
 
   <header class="topbar">
@@ -65,11 +65,28 @@
             <span class="theater-icon" aria-hidden="true"></span>
             <span>Paper Theater</span>
           </button>
+          <button
+            type="button"
+            class="btn btn-tilt-sensor"
+            id="btn-phone-tilt"
+            aria-pressed="false"
+            title="Tilt the 3D poster automatically using phone or tablet motion sensors"
+          >
+            <span class="tilt-icon" aria-hidden="true"></span>
+            <span>Phone Tilt</span>
+          </button>
         </div>
 
         <div class="stage-meta">
           <span class="tilt-readout" id="tilt-readout">Tilt 0&deg; &middot; 0&deg;</span>
-          <button type="button" class="btn btn-inline" id="btn-reset-view">Reset View</button>
+          <button
+            type="button"
+            class="btn btn-inline"
+            id="btn-center-view"
+            title="Reset the 3D tilt angle and re-center motion sensor baseline"
+          >
+            Center View
+          </button>
         </div>
       </div>
 

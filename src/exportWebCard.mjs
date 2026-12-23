@@ -443,6 +443,8 @@ ${layerMarkup}
     <button type="button" data-mode="flat" aria-pressed="false">Flat 2D</button>
     <button type="button" data-mode="spread" aria-pressed="${Boolean(spread)}">Spread 3D Layers</button>
     <button type="button" id="btn-paper-theater" aria-pressed="${Boolean(paperTheater)}">Paper Theater</button>
+    <button type="button" id="btn-phone-tilt" aria-pressed="false">Phone Tilt</button>
+    <button type="button" id="btn-center-view">Center View</button>
     <button type="button" data-light="warm-lantern" aria-pressed="${safeLighting === 'warm-lantern'}">Warm Lantern</button>
     <button type="button" data-light="moonlit-mist" aria-pressed="${safeLighting === 'moonlit-mist'}">Moonlit Mist</button>
     <button type="button" data-light="studio-print" aria-pressed="${safeLighting === 'studio-print'}">Studio Print</button>
@@ -456,15 +458,40 @@ ${layerMarkup}
       const layers = Array.from(document.querySelectorAll('.card-layer'));
       const shadows = Array.from(document.querySelectorAll('.paper-shadow-plane'));
       const theaterBtn = document.getElementById('btn-paper-theater');
+      const phoneTiltBtn = document.getElementById('btn-phone-tilt');
+      const centerBtn = document.getElementById('btn-center-view');
       let mode = META.spread ? 'spread' : 'popout';
       let paperTheater = Boolean(META.paperTheater);
+      let phoneTilt = false, sensorActive = false;
+      let basePitch = null, baseRoll = null, lastPitch = null, lastRoll = null;
       let targetX = 0, targetY = 0, curX = 0, curY = 0;
+
+      function normalizeOrientation(beta, gamma) {
+        if (beta == null || gamma == null || !isFinite(beta) || !isFinite(gamma)) return null;
+        const rawAngle = (window.screen && window.screen.orientation ? window.screen.orientation.angle : window.orientation) || 0;
+        const angle = ((Number(rawAngle) % 360) + 360) % 360;
+        if (angle === 90) return { pitch: -Number(gamma), roll: Number(beta) };
+        if (angle === 270) return { pitch: Number(gamma), roll: -Number(beta) };
+        if (angle === 180) return { pitch: -Number(beta), roll: -Number(gamma) };
+        return { pitch: Number(beta), roll: Number(gamma) };
+      }
+
+      function onOrientation(e) {
+        if (!phoneTilt) return;
+        const r = normalizeOrientation(e.beta, e.gamma);
+        if (!r) return;
+        if (basePitch === null || baseRoll === null) { basePitch = r.pitch; baseRoll = r.roll; }
+        lastPitch = r.pitch; lastRoll = r.roll; sensorActive = true;
+        targetX = Math.max(-14, Math.min(14, -(r.pitch - basePitch) * 0.55));
+        targetY = Math.max(-18, Math.min(18, (r.roll - baseRoll) * 0.65));
+      }
 
       function applyLayers() {
         document.body.classList.toggle('is-spread', mode === 'spread');
         document.body.classList.toggle('is-flat', mode === 'flat');
         document.body.dataset.paperTheater = String(paperTheater);
         theaterBtn.setAttribute('aria-pressed', String(paperTheater));
+        phoneTiltBtn.setAttribute('aria-pressed', String(phoneTilt));
 
         const positions = new Map();
         layers.forEach((el, idx) => {
@@ -542,6 +569,7 @@ ${layerMarkup}
       }
 
       stage.addEventListener('pointermove', (e) => {
+        if (phoneTilt && sensorActive) return;
         const rect = stage.getBoundingClientRect();
         const nx = (e.clientX - rect.left) / rect.width - 0.5;
         const ny = (e.clientY - rect.top) / rect.height - 0.5;
@@ -549,6 +577,7 @@ ${layerMarkup}
         targetX = -ny * 20;
       });
       stage.addEventListener('pointerleave', () => {
+        if (phoneTilt && sensorActive) return;
         targetX = 0;
         targetY = 0;
       });
@@ -556,6 +585,35 @@ ${layerMarkup}
       theaterBtn.addEventListener('click', () => {
         paperTheater = !paperTheater;
         applyLayers();
+      });
+
+      phoneTiltBtn.addEventListener('click', async () => {
+        if (phoneTilt) {
+          phoneTilt = false; sensorActive = false; basePitch = null; baseRoll = null; lastPitch = null; lastRoll = null;
+          window.removeEventListener('deviceorientation', onOrientation);
+          applyLayers();
+          return;
+        }
+        if (typeof window.DeviceOrientationEvent === 'undefined') return;
+        if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+          try {
+            const p = await window.DeviceOrientationEvent.requestPermission();
+            if (p !== 'granted') return;
+          } catch { return; }
+        }
+        phoneTilt = true; sensorActive = false; basePitch = null; baseRoll = null; lastPitch = null; lastRoll = null;
+        window.addEventListener('deviceorientation', onOrientation);
+        applyLayers();
+      });
+
+      centerBtn.addEventListener('click', () => {
+        targetX = 0; targetY = 0; curX = 0; curY = 0;
+        if (phoneTilt) { basePitch = lastPitch; baseRoll = lastRoll; }
+        applyLayers();
+      });
+
+      window.addEventListener('orientationchange', () => {
+        if (phoneTilt) { basePitch = null; baseRoll = null; }
       });
 
       document.querySelectorAll('[data-mode]').forEach((btn) => {

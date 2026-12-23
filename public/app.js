@@ -1,3 +1,5 @@
+import { normalizeOrientationReading, computeSensorTilt } from './motionTilt.js';
+
 const LIGHTING_LABELS = {
   'warm-lantern': 'Warm Lantern',
   'moonlit-mist': 'Moonlit Mist',
@@ -15,6 +17,13 @@ const state = {
   viewMode: 'popout',
   lighting: 'warm-lantern',
   paperTheater: false,
+  phoneTilt: false,
+  sensorActiveReading: false,
+  sensorBasePitch: null,
+  sensorBaseRoll: null,
+  sensorLastPitch: null,
+  sensorLastRoll: null,
+  sensorWatchdogId: null,
   selectedLayerIndex: 2,
   activeVariantId: 'calico-cat',
   layers: [],
@@ -32,7 +41,8 @@ const els = {
   btnDecompose: document.getElementById('btn-decompose'),
   btnExportCard: document.getElementById('btn-export-card'),
   btnPaperTheater: document.getElementById('btn-paper-theater'),
-  btnResetView: document.getElementById('btn-reset-view'),
+  btnPhoneTilt: document.getElementById('btn-phone-tilt'),
+  btnCenterView: document.getElementById('btn-center-view'),
   stageViewport: document.getElementById('stage-viewport'),
   posterRig: document.getElementById('poster-rig'),
   flatOriginalImg: document.getElementById('flat-original-img'),
@@ -114,7 +124,9 @@ function renderStageMetadata() {
   document.body.dataset.view = state.viewMode;
   document.body.dataset.lighting = state.lighting;
   document.body.dataset.paperTheater = String(state.paperTheater);
+  document.body.dataset.phoneTilt = String(state.phoneTilt);
   els.btnPaperTheater.setAttribute('aria-pressed', String(state.paperTheater));
+  els.btnPhoneTilt.setAttribute('aria-pressed', String(state.phoneTilt));
   els.lightingReadout.textContent = LIGHTING_LABELS[state.lighting] || 'Warm Lantern';
 
   document.querySelectorAll('[data-view]').forEach((btn) => {
@@ -129,6 +141,9 @@ function renderStageMetadata() {
     els.stageHint.textContent = state.paperTheater
       ? 'Flat 2D original framed inside the dark wooden shadow-box.'
       : 'Viewing flattened 2D original poster before layer decomposition.';
+  } else if (state.phoneTilt) {
+    els.stageHint.textContent =
+      'Phone Tilt active: tilt your phone or tablet to shift the 3D poster. Tap Center View to re-zero your neutral angle.';
   } else if (state.paperTheater) {
     els.stageHint.textContent =
       state.viewMode === 'spread'
@@ -599,9 +614,136 @@ async function handleExportWebCard() {
   }
 }
 
+function getScreenAngle() {
+  return window.screen?.orientation?.angle ?? window.orientation ?? 0;
+}
+
+function handleDeviceOrientation(event) {
+  if (!state.phoneTilt) return;
+  const reading = normalizeOrientationReading({
+    beta: event.beta,
+    gamma: event.gamma,
+    screenAngle: getScreenAngle(),
+  });
+  if (!reading) return;
+
+  if (state.sensorWatchdogId !== null) {
+    clearTimeout(state.sensorWatchdogId);
+    state.sensorWatchdogId = null;
+  }
+
+  if (state.sensorBasePitch === null || state.sensorBaseRoll === null) {
+    state.sensorBasePitch = reading.pitch;
+    state.sensorBaseRoll = reading.roll;
+  }
+
+  state.sensorLastPitch = reading.pitch;
+  state.sensorLastRoll = reading.roll;
+  state.sensorActiveReading = true;
+
+  const { tiltX, tiltY } = computeSensorTilt({
+    pitch: reading.pitch,
+    roll: reading.roll,
+    basePitch: state.sensorBasePitch,
+    baseRoll: state.sensorBaseRoll,
+  });
+
+  state.tiltTargetX = tiltX;
+  state.tiltTargetY = tiltY;
+}
+
+function disablePhoneTilt({ silent = false } = {}) {
+  state.phoneTilt = false;
+  state.sensorActiveReading = false;
+  state.sensorBasePitch = null;
+  state.sensorBaseRoll = null;
+  state.sensorLastPitch = null;
+  state.sensorLastRoll = null;
+  if (state.sensorWatchdogId !== null) {
+    clearTimeout(state.sensorWatchdogId);
+    state.sensorWatchdogId = null;
+  }
+  window.removeEventListener('deviceorientation', handleDeviceOrientation);
+  renderStageMetadata();
+  applyTransforms();
+  if (!silent) {
+    setStatus('Phone Tilt turned off. Move pointer or drag to tilt.', 'info');
+  }
+}
+
+async function enablePhoneTilt() {
+  if (typeof window.DeviceOrientationEvent === 'undefined') {
+    setStatus(
+      'Motion sensors are not available on this device. Move your pointer or drag to tilt.',
+      'warn'
+    );
+    return;
+  }
+
+  if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const perm = await window.DeviceOrientationEvent.requestPermission();
+      if (perm !== 'granted') {
+        setStatus(
+          'Motion sensor permission was declined. Allow Motion & Orientation access in browser settings to use Phone Tilt.',
+          'warn'
+        );
+        return;
+      }
+    } catch {
+      setStatus(
+        'Could not request motion sensor permission. Move your pointer or drag to tilt.',
+        'warn'
+      );
+      return;
+    }
+  }
+
+  state.phoneTilt = true;
+  state.sensorActiveReading = false;
+  state.sensorBasePitch = null;
+  state.sensorBaseRoll = null;
+  state.sensorLastPitch = null;
+  state.sensorLastRoll = null;
+  if (state.sensorWatchdogId !== null) {
+    clearTimeout(state.sensorWatchdogId);
+  }
+
+  window.addEventListener('deviceorientation', handleDeviceOrientation);
+  state.sensorWatchdogId = window.setTimeout(() => {
+    state.sensorWatchdogId = null;
+    if (state.phoneTilt && !state.sensorActiveReading) {
+      setStatus(
+        'Phone Tilt is on — waiting for motion sensor readings (active on phones & tablets; pointer tilt remains available).',
+        'info'
+      );
+    }
+  }, 1500);
+
+  renderStageMetadata();
+  setStatus(
+    'Phone Tilt enabled. Tilt your phone or tablet to move the 3D poster, or tap Center View to re-zero.',
+    'ok'
+  );
+}
+
+function centerView() {
+  state.tiltTargetX = 0;
+  state.tiltTargetY = 0;
+  state.tiltCurX = 0;
+  state.tiltCurY = 0;
+  if (state.phoneTilt) {
+    state.sensorBasePitch = state.sensorLastPitch;
+    state.sensorBaseRoll = state.sensorLastRoll;
+    setStatus('View centered and motion sensor re-zeroed to your current angle.', 'ok');
+  }
+  applyTransforms();
+}
+
 function bindEvents() {
-  // 3D pointer tilt
+  // 3D pointer tilt (yields to live gyroscope readings while Phone Tilt receives data)
   els.stageViewport.addEventListener('pointermove', (e) => {
+    if (state.phoneTilt && state.sensorActiveReading) return;
     const rect = els.stageViewport.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
@@ -610,6 +752,7 @@ function bindEvents() {
   });
 
   els.stageViewport.addEventListener('pointerleave', () => {
+    if (state.phoneTilt && state.sensorActiveReading) return;
     state.tiltTargetX = 0;
     state.tiltTargetY = 0;
   });
@@ -621,6 +764,23 @@ function bindEvents() {
     applyTransforms();
   });
 
+  // Phone Tilt motion sensor toggle
+  els.btnPhoneTilt.addEventListener('click', () => {
+    if (state.phoneTilt) {
+      disablePhoneTilt();
+    } else {
+      enablePhoneTilt();
+    }
+  });
+
+  // Re-calibrate neutral angle after device screen rotation
+  window.addEventListener('orientationchange', () => {
+    if (state.phoneTilt) {
+      state.sensorBasePitch = null;
+      state.sensorBaseRoll = null;
+    }
+  });
+
   // View mode toggles
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -630,16 +790,8 @@ function bindEvents() {
     });
   });
 
-  // Reset tilt & view
-  els.btnResetView.addEventListener('click', () => {
-    state.tiltTargetX = 0;
-    state.tiltTargetY = 0;
-    state.tiltCurX = 0;
-    state.tiltCurY = 0;
-    state.viewMode = 'popout';
-    renderStageMetadata();
-    applyTransforms();
-  });
+  // Center tilt angle & re-zero active sensor baseline
+  els.btnCenterView.addEventListener('click', centerView);
 
   // Lighting presets
   document.querySelectorAll('[data-lighting]').forEach((btn) => {
