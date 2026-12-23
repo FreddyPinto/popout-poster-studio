@@ -1,0 +1,14 @@
+{
+  "name": "popout-poster-studio",
+  "version": "1.0.0",
+  "description": "3D Pop-Out Poster Studio powered by zero-dependency Node.js 22+ and Gemini Nano Banana 3 on the v1beta Interactions API.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT"
+}

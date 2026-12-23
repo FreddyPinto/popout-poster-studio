@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="3D Pop-Out Poster Studio powered by Gemini Nano Banana 3 on the v1beta Interactions API with bundled zero-key Kyoto sample layers.">
+  <title>3D Pop-Out Poster Studio</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body data-lighting="warm-lantern" data-view="popout">
+  <div class="gallery-ambient" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div class="brand-copy">
+        <h1>Pop-Out Poster Studio</h1>
+        <p class="subtitle">4-Layer Depth &middot; Gemini Nano Banana 3</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <span class="api-badge" id="api-status-badge" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="api-status-text">Zero-Key Sample Mode</span>
+      </span>
+
+      <label class="btn btn-ghost file-btn" for="poster-upload-input" id="btn-upload-poster">
+        Upload Poster
+        <input id="poster-upload-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      </label>
+
+      <button type="button" class="btn btn-secondary" id="btn-decompose" title="Split the active poster into 4 PNG layers via gemini-nano-banana-3">
+        Split 4 Layers
+      </button>
+
+      <button type="button" class="btn btn-primary" id="btn-export-card">
+        Save Web Card
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-column" aria-label="3D Poster Gallery Stage">
+      <div class="stage-toolbar">
+        <div class="segmented" role="group" aria-label="Stage view mode">
+          <button type="button" class="seg-btn" id="btn-view-popout" data-view="popout" aria-pressed="true">
+            3D Pop-Out
+          </button>
+          <button type="button" class="seg-btn" id="btn-view-flat" data-view="flat" aria-pressed="false">
+            Flat 2D Original
+          </button>
+          <button type="button" class="seg-btn" id="btn-view-spread" data-view="spread" aria-pressed="false">
+            Spread 3D Layers
+          </button>
+        </div>
+
+        <div class="stage-meta">
+          <span class="tilt-readout" id="tilt-readout">Tilt 0&deg; &middot; 0&deg;</span>
+          <button type="button" class="btn btn-inline" id="btn-reset-view">Reset View</button>
+        </div>
+      </div>
+
+      <div class="stage-viewport" id="stage-viewport" tabindex="0" aria-label="Interactive 3D poster stage. Move mouse or drag to tilt.">
+        <div class="spotlight-beam" aria-hidden="true"></div>
+        <div class="poster-rig" id="poster-rig">
+          <div class="flat-original-layer" id="flat-original-layer">
+            <img id="flat-original-img" src="/samples/kyoto/flat-original.png" alt="Flat 2D original Kyoto Nights poster" draggable="false">
+          </div>
+          <div class="layer-planes" id="layer-planes"></div>
+          <div class="stage-sheen" id="stage-sheen" aria-hidden="true"></div>
+        </div>
+        <div class="stage-plaque">
+          <span class="plaque-title" id="poster-title">Kyoto Nights</span>
+          <span class="plaque-sep" aria-hidden="true">&middot;</span>
+          <span class="plaque-sub" id="poster-subtitle">Lantern &amp; Sakura Edition &middot; 04</span>
+        </div>
+      </div>
+
+      <p class="stage-hint" id="stage-hint">
+        Move cursor across the artwork to inspect parallax depth between opaque backdrop L0 and transparent RGBA cutouts L1&ndash;L3.
+      </p>
+    </section>
+
+    <aside class="inspector" aria-label="Studio Controls">
+      <section class="panel-section" aria-labelledby="heading-lighting">
+        <div class="section-head">
+          <h2 id="heading-lighting">Gallery Lighting</h2>
+          <span class="section-tag" id="lighting-readout">Warm Lantern</span>
+        </div>
+        <div class="lighting-grid" role="group" aria-label="Lighting presets">
+          <button type="button" class="light-btn" id="btn-light-warm" data-lighting="warm-lantern" aria-pressed="true">
+            <span class="swatch swatch-warm" aria-hidden="true"></span>
+            <span>Warm Lantern</span>
+          </button>
+          <button type="button" class="light-btn" id="btn-light-moon" data-lighting="moonlit-mist" aria-pressed="false">
+            <span class="swatch swatch-moon" aria-hidden="true"></span>
+            <span>Moonlit Mist</span>
+          </button>
+          <button type="button" class="light-btn" id="btn-light-studio" data-lighting="studio-print" aria-pressed="false">
+            <span class="swatch swatch-studio" aria-hidden="true"></span>
+            <span>Studio Print</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="panel-section" aria-labelledby="heading-layers">
+        <div class="section-head">
+          <h2 id="heading-layers">Poster Layers</h2>
+          <span class="section-tag">4 PNG Planes</span>
+        </div>
+        <ul class="layer-list" id="layer-list" aria-label="Poster layer stack"></ul>
+      </section>
+
+      <section class="panel-section" aria-labelledby="heading-edit">
+        <div class="section-head">
+          <h2 id="heading-edit">Edit Any Layer</h2>
+          <span class="section-tag" id="selected-layer-badge">L2 · RGBA</span>
+        </div>
+
+        <label class="field-label" for="edit-layer-select">Target Layer</label>
+        <select id="edit-layer-select" class="field-control"></select>
+
+        <div class="sample-swap-block" id="sample-swap-block">
+          <div class="field-label-row">
+            <span class="field-label">Zero-Key Layer 2 Preview</span>
+            <span class="mini-note">Instant swap</span>
+          </div>
+          <div class="variant-grid" role="group" aria-label="Bundled Layer 2 subject variants">
+            <button type="button" class="variant-btn" id="btn-variant-calico" data-variant="calico-cat" aria-pressed="true">
+              Calico Cat
+            </button>
+            <button type="button" class="variant-btn" id="btn-variant-shiba" data-variant="shiba-inu" aria-pressed="false">
+              Shiba Inu
+            </button>
+          </div>
+        </div>
+
+        <label class="field-label" for="edit-prompt">Swap Prompt</label>
+        <textarea
+          id="edit-prompt"
+          class="field-control field-textarea"
+          rows="3"
+          placeholder="Describe how to edit the selected layer in place while keeping canvas coordinates locked..."
+        ></textarea>
+
+        <div class="edit-actions">
+          <button type="button" class="btn btn-accent" id="btn-edit-layer-live">
+            Edit Layer Live
+          </button>
+          <button type="button" class="btn btn-ghost" id="btn-restore-sample">
+            Restore Kyoto
+          </button>
+        </div>
+
+        <div class="status-banner" id="status-banner" role="status" aria-live="polite" hidden></div>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
