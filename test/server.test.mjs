@@ -78,12 +78,19 @@ test('server serves index.html and static assets with strict CSP headers', async
     assert.match(html, /id="btn-phone-tilt"/);
     assert.match(html, /Center View/);
     assert.match(html, /id="btn-center-view"/);
+    assert.match(html, /Save Layer Strip/);
+    assert.match(html, /id="btn-export-strip"/);
     assert.match(html, /Save Web Card/);
 
     const motionRes = await fetch(`${baseUrl}/motionTilt.js`);
     assert.equal(motionRes.status, 200);
     assert.match(motionRes.headers.get('content-type') || '', /text\/javascript/);
     assert.equal(motionRes.headers.get('content-security-policy'), SECURITY_HEADERS['Content-Security-Policy']);
+
+    const stripRes = await fetch(`${baseUrl}/layerStrip.js`);
+    assert.equal(stripRes.status, 200);
+    assert.match(stripRes.headers.get('content-type') || '', /text\/javascript/);
+    assert.equal(stripRes.headers.get('content-security-policy'), SECURITY_HEADERS['Content-Security-Policy']);
 
     const sampleRes = await fetch(`${baseUrl}/samples/kyoto/layer-2-shiba-inu.png`);
     assert.equal(sampleRes.status, 200);

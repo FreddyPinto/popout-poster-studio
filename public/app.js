@@ -1,4 +1,5 @@
 import { normalizeOrientationReading, computeSensorTilt } from './motionTilt.js';
+import { exportLayerStripPng } from './layerStrip.js';
 
 const LIGHTING_LABELS = {
   'warm-lantern': 'Warm Lantern',
@@ -39,6 +40,7 @@ const els = {
   apiText: document.getElementById('api-status-text'),
   uploadInput: document.getElementById('poster-upload-input'),
   btnDecompose: document.getElementById('btn-decompose'),
+  btnExportStrip: document.getElementById('btn-export-strip'),
   btnExportCard: document.getElementById('btn-export-card'),
   btnPaperTheater: document.getElementById('btn-paper-theater'),
   btnPhoneTilt: document.getElementById('btn-phone-tilt'),
@@ -81,6 +83,7 @@ function setBusy(isBusy, labelText = '') {
   state.busy = isBusy;
   els.btnDecompose.disabled = isBusy;
   els.btnEditLayerLive.disabled = isBusy;
+  els.btnExportStrip.disabled = isBusy;
   els.btnExportCard.disabled = isBusy;
   els.btnRestoreSample.disabled = isBusy;
   if (isBusy && labelText) {
@@ -614,6 +617,40 @@ async function handleExportWebCard() {
   }
 }
 
+async function handleExportLayerStrip() {
+  if (state.busy || state.layers.length === 0) return;
+  setBusy(true, 'Rendering horizontal PNG layer strip...');
+  try {
+    const { blob, filename, width, height } = await exportLayerStripPng({
+      title: state.title,
+      subtitle: state.subtitle,
+      lighting: state.lighting,
+      flatOriginalUrl: state.flatOriginalUrl,
+      layers: state.layers.map((layer) => ({
+        index: layer.index,
+        name: layer.name,
+        opaque: layer.opaque,
+        src: getLayerImageUrl(layer),
+      })),
+    });
+
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+
+    setStatus(`Saved horizontal layer strip "${filename}" (${width}×${height} PNG).`, 'ok');
+  } catch (err) {
+    setStatus(err.message || 'Could not render layer strip PNG.', 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
 function getScreenAngle() {
   return window.screen?.orientation?.angle ?? window.orientation ?? 0;
 }
@@ -819,6 +856,7 @@ function bindEvents() {
 
   els.btnDecompose.addEventListener('click', handleDecomposePoster);
   els.btnEditLayerLive.addEventListener('click', handleEditLayerLive);
+  els.btnExportStrip.addEventListener('click', handleExportLayerStrip);
   els.btnExportCard.addEventListener('click', handleExportWebCard);
 
   els.btnRestoreSample.addEventListener('click', () => {
